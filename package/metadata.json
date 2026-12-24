@@ -1,0 +1,22 @@
+{
+    "KPackageStructure": "Plasma/Applet",
+    "KPlugin": {
+        "Authors": [
+            {
+                "Name": "Maxim Kuznetsov"
+            }
+        ],
+        "Category": "Utilities",
+        "Description": "Panel background: transparency, gradient, blur and padding for the default Plasma panel",
+        "Description[ru]": "Фон панели: прозрачность, градиент, блюр и отступы для стандартной панели Plasma",
+        "EnabledByDefault": false,
+        "Icon": "desktop",
+        "Id": "intaria.desktop-panel-widget",
+        "License": "GPL-3.0",
+        "Name": "Panel Widget",
+        "Name[ru]": "Виджет панели",
+        "Version": "1.0.0",
+        "Website": "https://github.com/Intaria/desktop-panel-widget"
+    },
+    "X-Plasma-API-Minimum-Version": "6.0"
+}
