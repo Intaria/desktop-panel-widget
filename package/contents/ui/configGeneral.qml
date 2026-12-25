@@ -15,6 +15,7 @@ KCM.SimpleKCM {
     property alias cfg_isEnabled: enableToggle.checked
     property alias cfg_hideWidget: hideWidget.checked
     property alias cfg_thicknessOverride: thicknessOverride.checked
+    property var cfg_hiddenApplets: []
     property string cfg_settings
     property var s: JSON.parse(JSON.stringify(Globals.defaultConfig))
     property bool ready: false
@@ -54,6 +55,20 @@ KCM.SimpleKCM {
                 id: thicknessOverride
                 Kirigami.FormData.label: i18n("Override size:")
                 text: i18n("Remove theme minimum thickness (panel size is set in panel settings)")
+            }
+
+            RowLayout {
+                Kirigami.FormData.label: i18n("Hide applets:")
+                Layout.fillWidth: true
+
+                TextField {
+                    Layout.fillWidth: true
+                    placeholderText: "org.kde.plasma.clipboard"
+                    text: cfg_hiddenApplets.join(", ")
+                    onEditingFinished: {
+                        cfg_hiddenApplets = text.split(",").map(s => s.trim()).filter(s => s.length > 0);
+                    }
+                }
             }
         }
 

@@ -244,6 +244,25 @@ PlasmoidItem {
         Qt.callLater(() => {
             showPanelBg(panelBg);
         });
+        applyHiddenApplets();
+    }
+
+    // Скрытие апплетов панели по plugin id (например org.kde.plasma.clipboard):
+    // контейнеру ставится видимость только в режиме редактирования — layout
+    // схлопывает слот без дырки, сам апплет продолжает работать
+    function applyHiddenApplets() {
+        const hidden = Plasmoid.configuration.hiddenApplets ?? [];
+        if (!panelLayout || hidden.length === 0)
+            return;
+        const children = panelLayout.children;
+        for (let i = 0; i < children.length; i++) {
+            const child = children[i];
+            if (child?.isAppletContainer !== true || !child.applet)
+                continue;
+            const plugin = child.applet?.Plasmoid?.pluginName;
+            if (plugin && hidden.indexOf(plugin) >= 0)
+                child.visible = Qt.binding(() => main.editMode);
+        }
     }
 
     function updatePlasmoidStatus() {
