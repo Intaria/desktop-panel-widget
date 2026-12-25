@@ -3,6 +3,8 @@ import org.kde.kirigami as Kirigami
 import org.kde.plasma.plasmoid
 
 Item {
+    anchors.fill: parent
+
     Kirigami.Icon {
         anchors.fill: parent
         anchors.margins: Kirigami.Units.smallSpacing

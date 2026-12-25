@@ -1,13 +1,17 @@
-function getBgManaged(item) {
+function getManagedItem(item, marker) {
     let managed = null;
     if (item?.children) {
         for (let i in item.children) {
             const child = item.children[i];
-            if (!child?.panelWidgetBgManaged) continue;
+            if (!child?.[marker]) continue;
             managed = child;
         }
     }
     return managed;
+}
+
+function getBgManaged(item) {
+    return getManagedItem(item, "panelWidgetBgManaged");
 }
 
 function panelOpacity(panelElement, enabled, panelRealBgOpacity) {

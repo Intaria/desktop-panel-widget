@@ -14,6 +14,7 @@ KCM.SimpleKCM {
 
     property alias cfg_isEnabled: enableToggle.checked
     property alias cfg_hideWidget: hideWidget.checked
+    property alias cfg_thicknessOverride: thicknessOverride.checked
     property string cfg_settings
     property var s: JSON.parse(JSON.stringify(Globals.defaultConfig))
     property bool ready: false
@@ -47,6 +48,12 @@ KCM.SimpleKCM {
                 id: hideWidget
                 Kirigami.FormData.label: i18n("Hide widget:")
                 text: i18n("Visible in panel edit mode")
+            }
+
+            CheckBox {
+                id: thicknessOverride
+                Kirigami.FormData.label: i18n("Override size:")
+                text: i18n("Remove theme minimum thickness (panel size is set in panel settings)")
             }
         }
 

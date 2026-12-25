@@ -2,7 +2,9 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import QtQuick.Layouts
+import QtQml
 import org.kde.plasma.core as PlasmaCore
+import org.kde.plasma.plasma5support as Plasma5Support
 import org.kde.plasma.plasmoid
 
 import "code/globals.js" as Globals
@@ -29,10 +31,10 @@ PlasmoidItem {
     property bool nativePanelBackgroundEnabled: isEnabled ? cfg.nativePanel.background.enabled : true
     property real nativePanelBackgroundOpacity: isEnabled ? cfg.nativePanel.background.opacity : 1.0
     property bool nativePanelBackgroundShadowEnabled: isEnabled ? cfg.nativePanel.background.shadow : true
-    property bool fixedSidePaddingEnabled: isEnabled && panelBgItem?.cfg.padding.enabled
+    property bool fixedSidePaddingEnabled: isEnabled && (panelBgItem?.cfg.padding.enabled ?? false)
 
     property Components.CustomBackground panelBgItem
-    property Item panelView: null
+    property var panelView: null
     property bool doPanelClickFix: false
     property bool doPanelLengthFix: false
     property int panelLayoutCount: panelLayout?.children.length || 0
@@ -91,7 +93,7 @@ PlasmoidItem {
     Binding {
         target: main.panelLayoutContainer
         property: "anchors.leftMargin"
-        value: main.fixedSidePaddingEnabled ? main.panelBgItem.cfg.padding.side.left : 0
+        value: main.panelBgItem ? main.panelBgItem.cfg.padding.side.left : 0
         when: main.fixedSidePaddingEnabled
         delayed: true
     }
@@ -99,7 +101,7 @@ PlasmoidItem {
     Binding {
         target: main.panelLayoutContainer
         property: "anchors.rightMargin"
-        value: main.fixedSidePaddingEnabled ? main.panelBgItem.cfg.padding.side.right : 0
+        value: main.panelBgItem ? main.panelBgItem.cfg.padding.side.right : 0
         when: main.fixedSidePaddingEnabled
         delayed: true
     }
@@ -107,7 +109,7 @@ PlasmoidItem {
     Binding {
         target: main.panelLayoutContainer
         property: "anchors.topMargin"
-        value: main.fixedSidePaddingEnabled ? main.panelBgItem.cfg.padding.side.top : 0
+        value: main.panelBgItem ? main.panelBgItem.cfg.padding.side.top : 0
         when: main.fixedSidePaddingEnabled
         delayed: true
     }
@@ -115,7 +117,7 @@ PlasmoidItem {
     Binding {
         target: main.panelLayoutContainer
         property: "anchors.bottomMargin"
-        value: main.fixedSidePaddingEnabled ? main.panelBgItem.cfg.padding.side.bottom : 0
+        value: main.panelBgItem ? main.panelBgItem.cfg.padding.side.bottom : 0
         when: main.fixedSidePaddingEnabled
         delayed: true
     }
@@ -146,6 +148,13 @@ PlasmoidItem {
         property: "rightShadowMargin"
         value: main.panelView !== null ? -main.panelView.width - 8 : 0
         when: !main.nativePanelBackgroundShadowEnabled && main.panelView !== null
+    }
+
+    Binding {
+        target: Plasmoid.containment
+        property: "backgroundHints"
+        when: main.isEnabled && (Plasmoid.configuration.thicknessOverride ?? false)
+        value: PlasmaCore.Types.NoBackground
     }
 
     Binding {
@@ -256,6 +265,74 @@ PlasmoidItem {
         });
     }
 
+    Plasma5Support.DataSource {
+        id: commandSource
+        engine: "executable"
+        connectedSources: []
+
+        onNewData: sourceName => disconnectSource(sourceName)
+    }
+
+    PlasmaCore.Action {
+        id: configureDesktopAction
+        text: i18ndc("plasma_applet_org.kde.desktopcontainment", "@action:inmenu opens config dialog", "Desktop and Wallpaper")
+        icon.name: "preferences-desktop-wallpaper"
+        shortcut: "Ctrl+Shift+D"
+        onTriggered: commandSource.connectSource("kcmshell6 kcm_wallpaper")
+    }
+
+    PlasmaCore.Action {
+        id: configureDisplaysAction
+        text: i18ndc("plasma_containmentactions_contextmenu", "plasma_containmentactions_contextmenu", "Display Configuration")
+        icon.name: "preferences-desktop-display"
+        onTriggered: commandSource.connectSource("systemsettings kcm_kscreen")
+    }
+
+    function injectedActions() {
+        const actions = [configureDesktopAction, configureDisplaysAction];
+        const appletConfigure = Plasmoid.internalAction("configure");
+        if (appletConfigure)
+            actions.push(appletConfigure);
+        return actions;
+    }
+
+    // Native panel context menu items are taken from containment's
+    // contextualActions, so our actions ride along the standard ones
+    function injectContainmentActions() {
+        const cont = Plasmoid.containment;
+        if (!cont)
+            return;
+        const current = cont.contextualActions.slice();
+        let changed = false;
+        for (const action of injectedActions()) {
+            if (current.indexOf(action) < 0) {
+                current.push(action);
+                changed = true;
+            }
+        }
+        if (changed) {
+            cont.contextualActions = current;
+        } else if (!Plasmoid.internalAction("configure") && actionsRetryTimer.running === false && actionsRetryTimer.attempts < 4) {
+            actionsRetryTimer.attempts += 1;
+            actionsRetryTimer.restart();
+        }
+    }
+
+    function removeContainmentActions() {
+        const cont = Plasmoid.containment;
+        if (!cont)
+            return;
+        const own = injectedActions();
+        cont.contextualActions = cont.contextualActions.filter(action => own.indexOf(action) < 0);
+    }
+
+    Timer {
+        id: actionsRetryTimer
+        interval: 1000
+        property int attempts: 0
+        onTriggered: main.injectContainmentActions()
+    }
+
     DBusPrimary {
         id: dbusKWinReconfigure
 
@@ -294,6 +371,13 @@ PlasmoidItem {
 
     preferredRepresentation: compactRepresentation
     compactRepresentation: CompactRepresentation {}
+    fullRepresentation: Item {}
 
-    Component.onCompleted: updatePlasmoidStatus()
+    Component.onCompleted: {
+        updatePlasmoidStatus();
+        injectContainmentActions();
+        Qt.callLater(initAll);
+    }
+
+    Component.onDestruction: removeContainmentActions()
 }
