@@ -2,7 +2,6 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import org.kde.kirigami as Kirigami
-import org.kde.ksvg as KSvg
 
 import "../code/utils.js" as Utils
 
@@ -87,23 +86,6 @@ Rectangle {
         when: rect.main.isEnabled
         delayed: true
     }
-    // Видимая область панели для PanelView::updateMask: от неё считаются область
-    // ввода окна и позиция попапов апплетов. Без неё оболочка берёт всё окно —
-    // события в margin зажимаются в контейнер (Fitts's law), попапы уходят ниже.
-    KSvg.FrameSvgItem {
-        id: maskSource
-        anchors.fill: parent
-        visible: false
-        imagePath: "widgets/panel-background"
-    }
-    Binding {
-        target: rect.main.panelElement
-        property: "panelMask"
-        value: maskSource.mask
-        when: rect.main.isEnabled && rect.marginEnabled
-        restoreMode: Binding.RestoreBindingOrValue
-    }
-
     Rectangle {
         anchors.fill: parent
         color: "transparent"
