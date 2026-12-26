@@ -275,6 +275,38 @@ PlasmoidItem {
         main: main
     }
 
+    // Полоса margin остаётся областью ввода панели: под ней не «выглядывают»
+    // невидимые рамки ресайза окон. Оболочка дожимает события из полосы в
+    // контейнер (Fitts's law), и они подсвечивают и нажимают апплет над
+    // курсором. Трекер видит реальное положение курсора в полосе (он вне
+    // контейнера), заглушка над апплетами включается только тогда.
+    Item {
+        id: marginStrip
+        parent: main.panelBg.parent
+        visible: main.panelBg !== null
+        anchors.fill: parent
+        z: -1
+
+        readonly property bool active: stripHover.hovered && main.panelBg !== null
+            && !main.inContainment(stripHover.point.position)
+
+        HoverHandler {
+            id: stripHover
+        }
+    }
+    Item {
+        id: stripShield
+        parent: main.panelBg
+        anchors.fill: parent
+        enabled: marginStrip.active
+
+        MouseArea {
+            anchors.fill: parent
+            hoverEnabled: true
+            acceptedButtons: Qt.AllButtons
+        }
+    }
+
     // Клик по панели сворачивает открытые попапы её апплетов — как клик по
     // рабочему столу: на Wayland панель не забирает фокус, и попап не получает
     // deactivate. События дальше уходят апплетам; апплет под курсором не трогаем,
@@ -303,6 +335,13 @@ PlasmoidItem {
             y += it.y;
         }
         return { "x": x, "y": y };
+    }
+
+    // Позиция курсора относительно родителя контейнера: внутри ли сам контейнер
+    // (трекер полосы и контейнер — дети одного родителя)
+    function inContainment(pos) {
+        const c = panelBg;
+        return pos.x >= c.x && pos.y >= c.y && pos.x < c.x + c.width && pos.y < c.y + c.height;
     }
 
     // Окно попапа создаёт оболочка (CompactApplet, objectName "popupWindow") —
@@ -348,19 +387,6 @@ PlasmoidItem {
                 continue;
             container.applet.expanded = false;
         }
-    }
-
-    // есть ли у панели видимые апплеты (сам виджет скрыт и размера 0)
-    readonly property bool hasVisibleApplets: {
-        if (!panelLayout)
-            return false;
-        for (const container of panelLayout.children) {
-            if (container.isAppletContainer !== true || !container.applet || !container.visible)
-                continue;
-            if (container.width > 0 && container.height > 0)
-                return true;
-        }
-        return false;
     }
 
     function showPanelBg(panel) {

@@ -91,11 +91,11 @@ Rectangle {
     }
     // The shell cuts the window input area by the background mask. With the
     // native background off the mask is empty and the whole window takes input:
-    // the margin strip and the floating margins then cover what lies beneath —
-    // the invisible resize borders of maximized windows, their scroll and
-    // clicks. Hand the shell the mask of the visible area, so everything around
-    // it passes input through. Events no longer reach the panel from there, so
-    // the shell's Fitts's-law clamping into the containment has nothing to clamp.
+    // the floating margins of a floating panel then cover what lies beneath.
+    // Hand the shell the mask of the visible area, so the margins pass input
+    // through. The margin strip of a non-floating panel is deliberately left to
+    // the panel (see the shield in main.qml): it hides the resize band the
+    // decoration puts above a window, so the resize cursor shows on the edge.
     //
     // A panel with no background and no visible applets is a pure spacer: its
     // visible area is a one-pixel line along the screen edge (the shell falls
@@ -118,8 +118,7 @@ Rectangle {
         target: rect.main.panelElement
         property: "panelMask"
         value: maskSource.mask
-        when: rect.main.isEnabled
-            && (rect.marginEnabled || rect.main.panelElement?.floating === true || maskSource.spacer)
+        when: rect.main.isEnabled && (rect.main.panelElement?.floating === true || maskSource.spacer)
         restoreMode: Binding.RestoreBindingOrValue
     }
 
