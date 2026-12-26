@@ -57,6 +57,8 @@ Rectangle {
     property int marginTop: marginEnabled ? cfg.margin.side.top : 0
     property int marginBottom: marginEnabled ? cfg.margin.side.bottom : 0
 
+    readonly property int resizeHandle: 3
+
     // Inset the whole panel background so everything moves with it
     Binding {
         target: rect.target
@@ -90,12 +92,17 @@ Rectangle {
         delayed: true
     }
     // The shell cuts the window input area by the background mask. With the
-    // native background off the mask is empty and the whole window takes input:
-    // the floating margins of a floating panel then cover what lies beneath.
-    // Hand the shell the mask of the visible area, so the margins pass input
-    // through. The margin strip of a non-floating panel is deliberately left to
-    // the panel (see the shield in main.qml): it hides the resize band the
-    // decoration puts above a window, so the resize cursor shows on the edge.
+    // native background off the mask is empty and the whole window takes input.
+    //
+    // Margin strip: it stays with the panel except for the last resizeHandle
+    // pixels next to the windows. There lies the invisible resize border every
+    // window has outside its frame (KWin's or the client's own); reachable
+    // through the whole strip, it turned the cursor 10px before the window,
+    // unreachable, it left maximized windows without a top edge to pull. With
+    // the band the cursor changes on the edge and the drag works. The part of
+    // the strip kept by the panel is covered by the shield in main.qml.
+    //
+    // Floating margins pass input through entirely.
     //
     // A panel with no background and no visible applets is a pure spacer: its
     // visible area is a one-pixel line along the screen edge (the shell falls
@@ -108,17 +115,35 @@ Rectangle {
 
         readonly property bool spacer: !rect.bgEnabled && !rect.main.hasVisibleApplets
         readonly property bool edgeX: spacer && (Plasmoid.location === PlasmaCore.Types.LeftEdge || Plasmoid.location === PlasmaCore.Types.RightEdge)
+        readonly property real marginToWindows: {
+            switch (Plasmoid.location) {
+            case PlasmaCore.Types.TopEdge:
+                return rect.marginBottom;
+            case PlasmaCore.Types.BottomEdge:
+                return rect.marginTop;
+            case PlasmaCore.Types.LeftEdge:
+                return rect.marginRight;
+            default:
+                return rect.marginLeft;
+            }
+        }
+        readonly property real band: rect.marginEnabled ? Math.max(0, marginToWindows - rect.resizeHandle) : 0
 
-        x: spacer && Plasmoid.location === PlasmaCore.Types.RightEdge ? rect.width - 1 : 0
-        y: spacer && Plasmoid.location === PlasmaCore.Types.BottomEdge ? rect.height - 1 : 0
-        width: spacer && edgeX ? 1 : rect.width
-        height: spacer && !edgeX ? 1 : rect.height
+        x: spacer && Plasmoid.location === PlasmaCore.Types.RightEdge ? rect.width - 1
+            : Plasmoid.location === PlasmaCore.Types.RightEdge ? -band : 0
+        y: spacer && Plasmoid.location === PlasmaCore.Types.BottomEdge ? rect.height - 1
+            : Plasmoid.location === PlasmaCore.Types.BottomEdge ? -band : 0
+        width: spacer && edgeX ? 1
+            : rect.width + ((Plasmoid.location === PlasmaCore.Types.LeftEdge || Plasmoid.location === PlasmaCore.Types.RightEdge) ? band : 0)
+        height: spacer && !edgeX ? 1
+            : rect.height + ((Plasmoid.location === PlasmaCore.Types.TopEdge || Plasmoid.location === PlasmaCore.Types.BottomEdge) ? band : 0)
     }
     Binding {
         target: rect.main.panelElement
         property: "panelMask"
         value: maskSource.mask
-        when: rect.main.isEnabled && (rect.main.panelElement?.floating === true || maskSource.spacer)
+        when: rect.main.isEnabled
+            && (rect.marginEnabled || rect.main.panelElement?.floating === true || maskSource.spacer)
         restoreMode: Binding.RestoreBindingOrValue
     }
 
