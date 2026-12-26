@@ -279,17 +279,48 @@ PlasmoidItem {
     // самих окон — их пропускает маска в CustomBackground, там лежит рамка
     // ресайза). Оболочка дожимает события из полосы в контейнер (Fitts's law),
     // и они подсвечивают и нажимают апплет над курсором. Трекер видит реальное
-    // положение курсора в полосе (он вне контейнера), заглушка над апплетами
-    // включается только тогда.
+    // положение курсора в полосе, заглушка над апплетами включается только тогда.
+    // Трекер занимает только полосу и не перекрывает контейнер: элемент с
+    // HoverHandler поверх всей панели забирал бы hover у всех апплетов.
     Item {
         id: marginStrip
         parent: main.panelBg.parent
         visible: main.panelBg !== null
-        anchors.fill: parent
-        z: -1
 
-        readonly property bool active: stripHover.hovered && main.panelBg !== null
-            && !main.inContainment(stripHover.point.position)
+        readonly property rect area: main.panelBg
+            ? Qt.rect(main.panelBg.x, main.panelBg.y, main.panelBg.width, main.panelBg.height)
+            : Qt.rect(0, 0, 0, 0)
+
+        // Геометрия — по сигналу, не привязками: при старте контейнера и
+        // родителя ещё нет, привязка падает с TypeError и не восстанавливается —
+        // трекер остаётся на всю панель и забирает hover у апплетов.
+        onAreaChanged: updateGeometry()
+        onParentChanged: updateGeometry()
+        Component.onCompleted: updateGeometry()
+
+        readonly property bool active: stripHover.hovered
+
+        function updateGeometry() {
+            if (!parent)
+                return;
+            // сторона полосы — та, где margin (к окнам): низ для верхней панели,
+            // верх для нижней, право для левой, лево для правой
+            const towardEnd = Plasmoid.location === PlasmaCore.Types.TopEdge
+                || Plasmoid.location === PlasmaCore.Types.LeftEdge;
+            const alongX = Plasmoid.location === PlasmaCore.Types.LeftEdge
+                || Plasmoid.location === PlasmaCore.Types.RightEdge;
+            if (alongX) {
+                y = area.y;
+                height = area.height;
+                x = towardEnd ? area.x + area.width : 0;
+                width = Math.max(0, parent.width - (towardEnd ? area.x + area.width : area.x));
+            } else {
+                x = area.x;
+                width = area.width;
+                y = towardEnd ? area.y + area.height : 0;
+                height = Math.max(0, parent.height - (towardEnd ? area.y + area.height : area.y));
+            }
+        }
 
         HoverHandler {
             id: stripHover
@@ -336,13 +367,6 @@ PlasmoidItem {
             y += it.y;
         }
         return { "x": x, "y": y };
-    }
-
-    // Позиция курсора относительно родителя контейнера: внутри ли сам контейнер
-    // (трекер полосы и контейнер — дети одного родителя)
-    function inContainment(pos) {
-        const c = panelBg;
-        return pos.x >= c.x && pos.y >= c.y && pos.x < c.x + c.width && pos.y < c.y + c.height;
     }
 
     // Окно попапа создаёт оболочка (CompactApplet, objectName "popupWindow") —
