@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import org.kde.kirigami as Kirigami
+import org.kde.ksvg as KSvg
 
 import "../code/utils.js" as Utils
 
@@ -86,6 +87,27 @@ Rectangle {
         when: rect.main.isEnabled
         delayed: true
     }
+    // The shell cuts the window input area by the background mask. With the
+    // native background off the mask is empty and the whole window takes input:
+    // the margin strip and the floating margins then cover what lies beneath —
+    // the invisible resize borders of maximized windows, their scroll and
+    // clicks. Hand the shell the mask of the visible area, so everything around
+    // it passes input through. Events no longer reach the panel from there, so
+    // the shell's Fitts's-law clamping into the containment has nothing to clamp.
+    KSvg.FrameSvgItem {
+        id: maskSource
+        anchors.fill: parent
+        visible: false
+        imagePath: "widgets/panel-background"
+    }
+    Binding {
+        target: rect.main.panelElement
+        property: "panelMask"
+        value: maskSource.mask
+        when: rect.main.isEnabled && (rect.marginEnabled || rect.main.panelElement?.floating === true)
+        restoreMode: Binding.RestoreBindingOrValue
+    }
+
     Rectangle {
         anchors.fill: parent
         color: "transparent"
