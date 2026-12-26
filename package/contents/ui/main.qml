@@ -275,11 +275,12 @@ PlasmoidItem {
         main: main
     }
 
-    // Клик по панели сворачивает развёрнутые попапы её апплетов — как клик по
+    // Клик по панели сворачивает открытые попапы её апплетов — как клик по
     // рабочему столу: на Wayland панель не забирает фокус, и попап не получает
     // deactivate. События дальше уходят апплетам; апплет под курсором не трогаем,
     // чтобы его собственный переключатель сработал.
     Item {
+        id: clickObserver
         parent: main.panelBg
         anchors.fill: parent
 
@@ -288,24 +289,64 @@ PlasmoidItem {
             acceptedButtons: Qt.AllButtons
             onPressed: mouse => {
                 mouse.accepted = false;
-                main.collapsePopups(mapToScene(mouse.x, mouse.y));
+                main.collapsePopups(clickObserver, mouse.x, mouse.y);
             }
         }
     }
 
-    function collapsePopups(scenePos) {
+    // mapToScene из QML недоступен — позиция в сцене суммой по родителям
+    function scenePos(item) {
+        let x = 0;
+        let y = 0;
+        for (let it = item; it; it = it.parent) {
+            x += it.x;
+            y += it.y;
+        }
+        return { "x": x, "y": y };
+    }
+
+    // Окно попапа создаёт оболочка (CompactApplet, objectName "popupWindow") —
+    // у обёртки апплета в контейнере. Его видимость — единственный точный признак
+    // открытого попапа: expanded у апплетов без попапа (spacer, pager, tasks)
+    // всегда true.
+    function popupWindowOf(container) {
+        const find = (item, depth) => {
+            for (const child of item.children) {
+                if (!(child instanceof Item))
+                    continue;
+                if (child.plasmoidItem === container.applet) {
+                    for (const obj of child.data) {
+                        if (obj && obj.objectName === "popupWindow")
+                            return obj;
+                    }
+                }
+                if (depth > 0) {
+                    const found = find(child, depth - 1);
+                    if (found)
+                        return found;
+                }
+            }
+            return null;
+        };
+        return find(container, 3);
+    }
+
+    function collapsePopups(origin, x, y) {
         if (!panelLayout)
             return;
+        const base = scenePos(origin);
+        const px = base.x + x;
+        const py = base.y + y;
         const children = panelLayout.children;
         for (let i = 0; i < children.length; i++) {
             const container = children[i];
-            const applet = container?.applet;
-            if (!applet || !applet.expanded)
+            const popup = popupWindowOf(container);
+            if (!popup || !popup.visible)
                 continue;
-            const local = container.mapToScene(scenePos);
-            if (local.x >= 0 && local.y >= 0 && local.x < container.width && local.y < container.height)
+            const pos = scenePos(container);
+            if (px >= pos.x && py >= pos.y && px < pos.x + container.width && py < pos.y + container.height)
                 continue;
-            applet.expanded = false;
+            container.applet.expanded = false;
         }
     }
 
