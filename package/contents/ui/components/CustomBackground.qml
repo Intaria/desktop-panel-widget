@@ -3,6 +3,8 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import org.kde.kirigami as Kirigami
 import org.kde.ksvg as KSvg
+import org.kde.plasma.core as PlasmaCore
+import org.kde.plasma.plasmoid
 
 import "../code/utils.js" as Utils
 
@@ -94,17 +96,27 @@ Rectangle {
     // clicks. Hand the shell the mask of the visible area, so everything around
     // it passes input through. Events no longer reach the panel from there, so
     // the shell's Fitts's-law clamping into the containment has nothing to clamp.
+    //
+    // A panel with no background and no visible applets is a pure spacer: its
+    // visible area is one pixel at the screen edge, the whole gap passes input.
     KSvg.FrameSvgItem {
         id: maskSource
-        anchors.fill: parent
         visible: false
         imagePath: "widgets/panel-background"
+
+        readonly property bool spacer: !rect.bgEnabled && !rect.main.hasVisibleApplets
+
+        x: spacer && Plasmoid.location === PlasmaCore.Types.RightEdge ? rect.width - 1 : 0
+        y: spacer && Plasmoid.location === PlasmaCore.Types.BottomEdge ? rect.height - 1 : 0
+        width: spacer ? 1 : rect.width
+        height: spacer ? 1 : rect.height
     }
     Binding {
         target: rect.main.panelElement
         property: "panelMask"
         value: maskSource.mask
-        when: rect.main.isEnabled && (rect.marginEnabled || rect.main.panelElement?.floating === true)
+        when: rect.main.isEnabled
+            && (rect.marginEnabled || rect.main.panelElement?.floating === true || maskSource.spacer)
         restoreMode: Binding.RestoreBindingOrValue
     }
 

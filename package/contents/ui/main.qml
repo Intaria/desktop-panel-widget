@@ -350,6 +350,19 @@ PlasmoidItem {
         }
     }
 
+    // есть ли у панели видимые апплеты (сам виджет скрыт и размера 0)
+    readonly property bool hasVisibleApplets: {
+        if (!panelLayout)
+            return false;
+        for (const container of panelLayout.children) {
+            if (container.isAppletContainer !== true || !container.applet || !container.visible)
+                continue;
+            if (container.width > 0 && container.height > 0)
+                return true;
+        }
+        return false;
+    }
+
     function showPanelBg(panel) {
         if (!panel || Utils.getBgManaged(panel))
             return;
