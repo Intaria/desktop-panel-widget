@@ -298,7 +298,7 @@ PlasmoidItem {
         onParentChanged: updateGeometry()
         Component.onCompleted: updateGeometry()
 
-        readonly property bool active: stripHover.hovered
+        readonly property bool active: stripArea.containsMouse
 
         function updateGeometry() {
             if (!parent)
@@ -322,15 +322,23 @@ PlasmoidItem {
             }
         }
 
-        HoverHandler {
-            id: stripHover
+        // не HoverHandler: на элементе с перепривязкой родителя он ломал доставку
+        // hover по всему окну панели
+        MouseArea {
+            id: stripArea
+            anchors.fill: parent
+            hoverEnabled: true
+            acceptedButtons: Qt.NoButton
         }
     }
     Item {
         id: stripShield
         parent: main.panelBg
         anchors.fill: parent
-        enabled: marginStrip.active
+        // не просто enabled: false — выключенный, но видимый элемент с hoverEnabled
+        // всё равно получает hover (Qt пропускает только невидимые) и забрал бы
+        // его у всех апплетов
+        visible: marginStrip.active
 
         MouseArea {
             anchors.fill: parent
