@@ -275,6 +275,40 @@ PlasmoidItem {
         main: main
     }
 
+    // Клик по панели сворачивает развёрнутые попапы её апплетов — как клик по
+    // рабочему столу: на Wayland панель не забирает фокус, и попап не получает
+    // deactivate. События дальше уходят апплетам; апплет под курсором не трогаем,
+    // чтобы его собственный переключатель сработал.
+    Item {
+        parent: main.panelBg
+        anchors.fill: parent
+
+        MouseArea {
+            anchors.fill: parent
+            acceptedButtons: Qt.AllButtons
+            onPressed: mouse => {
+                mouse.accepted = false;
+                main.collapsePopups(mapToScene(mouse.x, mouse.y));
+            }
+        }
+    }
+
+    function collapsePopups(scenePos) {
+        if (!panelLayout)
+            return;
+        const children = panelLayout.children;
+        for (let i = 0; i < children.length; i++) {
+            const container = children[i];
+            const applet = container?.applet;
+            if (!applet || !applet.expanded)
+                continue;
+            const local = container.mapToScene(scenePos);
+            if (local.x >= 0 && local.y >= 0 && local.x < container.width && local.y < container.height)
+                continue;
+            applet.expanded = false;
+        }
+    }
+
     function showPanelBg(panel) {
         if (!panel || Utils.getBgManaged(panel))
             return;
