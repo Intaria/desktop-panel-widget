@@ -31,7 +31,11 @@ PlasmoidItem {
     property bool nativePanelBackgroundEnabled: isEnabled ? cfg.nativePanel.background.enabled : true
     property real nativePanelBackgroundOpacity: isEnabled ? cfg.nativePanel.background.opacity : 1.0
     property bool nativePanelBackgroundShadowEnabled: isEnabled ? cfg.nativePanel.background.shadow : true
-    property bool fixedSidePaddingEnabled: isEnabled && (panelBgItem?.cfg.padding.enabled ?? false)
+    // Корень контейнера занимает всё окно панели; фон и контент ограничены
+    // своими отступами (margin фона плюс padding)
+    readonly property bool sidePaddingEnabled: panelBgItem?.cfg.padding.enabled ?? false
+    readonly property bool contentInsetsEnabled: isEnabled
+        && (insetLeft > 0 || insetRight > 0 || insetTop > 0 || insetBottom > 0)
 
     property Components.CustomBackground panelBgItem
     property var panelView: null
@@ -89,37 +93,68 @@ PlasmoidItem {
         return null;
     }
 
-    // Extra padding around the panel content, outside the background
+    // Отступы области контента — только там, где они заданы: штатные боковые
+    // отступы раскладки остаются как есть.
+    readonly property real insetLeft: (panelBgItem?.marginLeft ?? 0)
+        + (sidePaddingEnabled ? panelBgItem.cfg.padding.side.left : 0)
+    readonly property real insetRight: (panelBgItem?.marginRight ?? 0)
+        + (sidePaddingEnabled ? panelBgItem.cfg.padding.side.right : 0)
+    readonly property real insetTop: (panelBgItem?.marginTop ?? 0)
+        + (sidePaddingEnabled ? panelBgItem.cfg.padding.side.top : 0)
+    readonly property real insetBottom: (panelBgItem?.marginBottom ?? 0)
+        + (sidePaddingEnabled ? panelBgItem.cfg.padding.side.bottom : 0)
+
     Binding {
         target: main.panelLayoutContainer
         property: "anchors.leftMargin"
-        value: main.panelBgItem ? main.panelBgItem.cfg.padding.side.left : 0
-        when: main.fixedSidePaddingEnabled
+        value: main.insetLeft
+        when: main.isEnabled && main.insetLeft > 0
+        restoreMode: Binding.RestoreBindingOrValue
         delayed: true
     }
 
     Binding {
         target: main.panelLayoutContainer
         property: "anchors.rightMargin"
-        value: main.panelBgItem ? main.panelBgItem.cfg.padding.side.right : 0
-        when: main.fixedSidePaddingEnabled
+        value: main.insetRight
+        when: main.isEnabled && main.insetRight > 0
+        restoreMode: Binding.RestoreBindingOrValue
         delayed: true
     }
 
     Binding {
         target: main.panelLayoutContainer
         property: "anchors.topMargin"
-        value: main.panelBgItem ? main.panelBgItem.cfg.padding.side.top : 0
-        when: main.fixedSidePaddingEnabled
+        value: main.insetTop
+        when: main.isEnabled && main.insetTop > 0
+        restoreMode: Binding.RestoreBindingOrValue
         delayed: true
     }
 
     Binding {
         target: main.panelLayoutContainer
         property: "anchors.bottomMargin"
-        value: main.panelBgItem ? main.panelBgItem.cfg.padding.side.bottom : 0
-        when: main.fixedSidePaddingEnabled
+        value: main.insetBottom
+        when: main.isEnabled && main.insetBottom > 0
+        restoreMode: Binding.RestoreBindingOrValue
         delayed: true
+    }
+
+    // Оболочка задаёт размер контейнера апплета от корня контейнера панели
+    // (root.height - margins). Корень занимает всё окно, поэтому контейнерам
+    // считаем его от области контента — иначе апплеты растут до высоты окна.
+    property var boundContainers: new Set()
+
+    function bindContainerSizes() {
+        if (!panelLayout)
+            return;
+        for (const child of panelLayout.children) {
+            if (child?.isAppletContainer !== true || boundContainers.has(child))
+                continue;
+            boundContainers.add(child);
+            containerHeightBinding.createObject(child, { "target": child });
+            containerWidthBinding.createObject(child, { "target": child });
+        }
     }
 
     Binding {
@@ -245,6 +280,7 @@ PlasmoidItem {
             showPanelBg(panelBg);
         });
         applyHiddenApplets();
+        bindContainerSizes();
     }
 
     // Скрытие апплетов панели по plugin id (например org.kde.plasma.clipboard):
@@ -275,75 +311,23 @@ PlasmoidItem {
         main: main
     }
 
-    // Полоса margin остаётся областью ввода панели (кроме последних пикселей у
-    // самих окон — их пропускает маска в CustomBackground, там лежит рамка
-    // ресайза). Оболочка дожимает события из полосы в контейнер (Fitts's law),
-    // и они подсвечивают и нажимают апплет над курсором. Трекер видит реальное
-    // положение курсора в полосе, заглушка над апплетами включается только тогда.
-    // Трекер занимает только полосу и не перекрывает контейнер: элемент с
-    // HoverHandler поверх всей панели забирал бы hover у всех апплетов.
-    Item {
-        id: marginStrip
-        parent: main.panelBg.parent
-        visible: main.panelBg !== null
+    Component {
+        id: containerHeightBinding
 
-        readonly property rect area: main.panelBg
-            ? Qt.rect(main.panelBg.x, main.panelBg.y, main.panelBg.width, main.panelBg.height)
-            : Qt.rect(0, 0, 0, 0)
-
-        // Геометрия — по сигналу, не привязками: при старте контейнера и
-        // родителя ещё нет, привязка падает с TypeError и не восстанавливается —
-        // трекер остаётся на всю панель и забирает hover у апплетов.
-        onAreaChanged: updateGeometry()
-        onParentChanged: updateGeometry()
-        Component.onCompleted: updateGeometry()
-
-        readonly property bool active: stripArea.containsMouse
-
-        function updateGeometry() {
-            if (!parent)
-                return;
-            // сторона полосы — та, где margin (к окнам): низ для верхней панели,
-            // верх для нижней, право для левой, лево для правой
-            const towardEnd = Plasmoid.location === PlasmaCore.Types.TopEdge
-                || Plasmoid.location === PlasmaCore.Types.LeftEdge;
-            const alongX = Plasmoid.location === PlasmaCore.Types.LeftEdge
-                || Plasmoid.location === PlasmaCore.Types.RightEdge;
-            if (alongX) {
-                y = area.y;
-                height = area.height;
-                x = towardEnd ? area.x + area.width : 0;
-                width = Math.max(0, parent.width - (towardEnd ? area.x + area.width : area.x));
-            } else {
-                x = area.x;
-                width = area.width;
-                y = towardEnd ? area.y + area.height : 0;
-                height = Math.max(0, parent.height - (towardEnd ? area.y + area.height : area.y));
-            }
-        }
-
-        // не HoverHandler: на элементе с перепривязкой родителя он ломал доставку
-        // hover по всему окну панели
-        MouseArea {
-            id: stripArea
-            anchors.fill: parent
-            hoverEnabled: true
-            acceptedButtons: Qt.NoButton
+        Binding {
+            property: "availHeight"
+            value: main.panelLayoutContainer.height - target.Layout.topMargin - target.Layout.bottomMargin
+            when: main.contentInsetsEnabled
         }
     }
-    Item {
-        id: stripShield
-        parent: main.panelBg
-        anchors.fill: parent
-        // не просто enabled: false — выключенный, но видимый элемент с hoverEnabled
-        // всё равно получает hover (Qt пропускает только невидимые) и забрал бы
-        // его у всех апплетов
-        visible: marginStrip.active
 
-        MouseArea {
-            anchors.fill: parent
-            hoverEnabled: true
-            acceptedButtons: Qt.AllButtons
+    Component {
+        id: containerWidthBinding
+
+        Binding {
+            property: "availWidth"
+            value: main.panelLayoutContainer.width - target.Layout.leftMargin - target.Layout.rightMargin
+            when: main.contentInsetsEnabled
         }
     }
 
@@ -425,10 +409,7 @@ PlasmoidItem {
     function showPanelBg(panel) {
         if (!panel || Utils.getBgManaged(panel))
             return;
-        panelBgItem = backgroundComponent.createObject(panel, {
-            "z": -1,
-            "target": panel,
-        });
+        panelBgItem = backgroundComponent.createObject(panel, {"z": -1});
     }
 
     Plasma5Support.DataSource {

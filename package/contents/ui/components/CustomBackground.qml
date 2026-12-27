@@ -11,7 +11,6 @@ import "../code/utils.js" as Utils
 Rectangle {
     id: rect
 
-    property var target
     property var main
     property bool panelWidgetBgManaged: true
 
@@ -25,7 +24,17 @@ Rectangle {
 
     opacity: bgEnabled ? 1 : 0
 
-    anchors.fill: parent
+    // Фон — только видимая полоса. Корень контейнера занимает всё окно панели,
+    // а фон и контент ограничены своими отступами: тогда оболочке нечего
+    // «дожимать» в контейнер из полосы (Fitts's law) и события из неё не
+    // попадают на апплеты.
+    anchors {
+        fill: parent
+        leftMargin: marginLeft
+        rightMargin: marginRight
+        topMargin: marginTop
+        bottomMargin: marginBottom
+    }
 
     function limitRadius(cornerName) {
         const cfgVal = cfg.radius.corner[cornerName] ?? 0;
@@ -59,38 +68,6 @@ Rectangle {
 
     readonly property int resizeHandle: 3
 
-    // Inset the whole panel background so everything moves with it
-    Binding {
-        target: rect.target
-        property: "anchors.leftMargin"
-        value: rect.marginLeft
-        when: rect.main.isEnabled
-        delayed: true
-    }
-
-    Binding {
-        target: rect.target
-        property: "anchors.rightMargin"
-        value: rect.marginRight
-        when: rect.main.isEnabled
-        delayed: true
-    }
-
-    Binding {
-        target: rect.target
-        property: "anchors.topMargin"
-        value: rect.marginTop
-        when: rect.main.isEnabled
-        delayed: true
-    }
-
-    Binding {
-        target: rect.target
-        property: "anchors.bottomMargin"
-        value: rect.marginBottom
-        when: rect.main.isEnabled
-        delayed: true
-    }
     // The shell cuts the window input area by the background mask. With the
     // native background off the mask is empty and the whole window takes input.
     //
@@ -100,7 +77,8 @@ Rectangle {
     // through the whole strip, it turned the cursor 10px before the window,
     // unreachable, it left maximized windows without a top edge to pull. With
     // the band the cursor changes on the edge and the drag works. The part of
-    // the strip kept by the panel is covered by the shield in main.qml.
+    // the strip kept by the panel belongs to the container root: the content
+    // is inset above it, so the clamped events from the strip land on nothing.
     //
     // Floating margins pass input through entirely.
     //
