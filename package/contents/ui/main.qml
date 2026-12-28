@@ -316,7 +316,11 @@ PlasmoidItem {
 
         Binding {
             property: "availHeight"
-            value: main.panelLayoutContainer.height - target.Layout.topMargin - target.Layout.bottomMargin
+            // при остановке оболочки layout умирает раньше контейнеров —
+            // значение сходит в 0 вместо падения на null
+            value: main.panelLayoutContainer
+                ? main.panelLayoutContainer.height - target.Layout.topMargin - target.Layout.bottomMargin
+                : 0
             when: main.contentInsetsEnabled
         }
     }
@@ -326,7 +330,9 @@ PlasmoidItem {
 
         Binding {
             property: "availWidth"
-            value: main.panelLayoutContainer.width - target.Layout.leftMargin - target.Layout.rightMargin
+            value: main.panelLayoutContainer
+                ? main.panelLayoutContainer.width - target.Layout.leftMargin - target.Layout.rightMargin
+                : 0
             when: main.contentInsetsEnabled
         }
     }
