@@ -263,6 +263,10 @@ PlasmoidItem {
                 return;
             item.draggingChanged.disconnect(initAll);
             item.draggingChanged.connect(initAll);
+            if (item.applet) {
+                item.applet.contextualActionsAboutToShow.disconnect(contextMenuAboutToShow);
+                item.applet.contextualActionsAboutToShow.connect(contextMenuAboutToShow);
+            }
         }
     }
 
@@ -352,6 +356,8 @@ PlasmoidItem {
             onPressed: mouse => {
                 mouse.accepted = false;
                 main.collapsePopups(clickObserver, mouse.x, mouse.y);
+                main.pressedPluginId = main.pluginIdAt(mouse.x, mouse.y);
+                main.injectContainmentActions();
             }
         }
     }
@@ -365,6 +371,26 @@ PlasmoidItem {
             y += it.y;
         }
         return { "x": x, "y": y };
+    }
+
+    property string pressedPluginId: ""
+
+    // plugin id апплета под курсором; "" — пустое место панели
+    function pluginIdAt(x, y) {
+        if (!panelLayout)
+            return "";
+        const base = scenePos(clickObserver);
+        const px = base.x + x;
+        const py = base.y + y;
+        for (const container of panelLayout.children) {
+            if (container?.isAppletContainer !== true)
+                continue;
+            const pos = scenePos(container);
+            if (px < pos.x || py < pos.y || px >= pos.x + container.width || py >= pos.y + container.height)
+                continue;
+            return container.applet?.plasmoid?.pluginName ?? "";
+        }
+        return "";
     }
 
     // Окно попапа создаёт оболочка (CompactApplet, objectName "popupWindow") —
@@ -441,16 +467,25 @@ PlasmoidItem {
         onTriggered: commandSource.connectSource("systemsettings kcm_kscreen")
     }
 
+    // Стандартные пункты панели (add widgets, configure) отключены в
+    // ActionPlugins — плагин дописывает их в меню каждого апплета, поэтому
+    // несём их здесь же, в действиях контейнмента
     function injectedActions() {
-        const actions = [configureDesktopAction, configureDisplaysAction];
+        const cont = Plasmoid.containment;
+        const addWidgets = cont ? cont.internalAction("add widgets") : null;
+        const contConfigure = cont ? cont.internalAction("configure") : null;
+        const actions = [];
+        if (addWidgets)
+            actions.push(addWidgets);
+        actions.push(configureDesktopAction, configureDisplaysAction);
         const appletConfigure = Plasmoid.internalAction("configure");
         if (appletConfigure)
             actions.push(appletConfigure);
+        if (contConfigure)
+            actions.push(contConfigure);
         return actions;
     }
 
-    // Native panel context menu items are taken from containment's
-    // contextualActions, so our actions ride along the standard ones
     function injectContainmentActions() {
         const cont = Plasmoid.containment;
         if (!cont)
@@ -476,7 +511,9 @@ PlasmoidItem {
         if (!cont)
             return;
         const own = injectedActions();
-        cont.contextualActions = cont.contextualActions.filter(action => own.indexOf(action) < 0);
+        const filtered = cont.contextualActions.filter(action => own.indexOf(action) < 0);
+        if (filtered.length !== cont.contextualActions.length)
+            cont.contextualActions = filtered;
     }
 
     Timer {
@@ -484,6 +521,17 @@ PlasmoidItem {
         interval: 1000
         property int attempts: 0
         onTriggered: main.injectContainmentActions()
+    }
+
+    // Гейт плагина читает действия контейнмента до сигналов aboutToShow, поэтому
+    // при нажатии список всегда полный; убрать наш блок можно только при сборке
+    // меню. Спейсер и виджет панели несут его всегда
+    function contextMenuAboutToShow() {
+        const id = main.pressedPluginId;
+        if (id && id !== "org.kde.plasma.panelspacer" && id !== "intaria.desktop-panel-widget")
+            main.removeContainmentActions();
+        else
+            main.injectContainmentActions();
     }
 
     DBusPrimary {
