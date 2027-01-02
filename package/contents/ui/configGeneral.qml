@@ -15,6 +15,8 @@ KCM.SimpleKCM {
     property alias cfg_isEnabled: enableToggle.checked
     property alias cfg_hideWidget: hideWidget.checked
     property alias cfg_thicknessOverride: thicknessOverride.checked
+    property alias cfg_fadeIn: fadeInBox.checked
+    property alias cfg_fadeInDuration: fadeInDurationSpin.value
     property var cfg_hiddenApplets: []
     property string cfg_settings
     property var s: JSON.parse(JSON.stringify(Globals.defaultConfig))
@@ -55,6 +57,26 @@ KCM.SimpleKCM {
                 id: thicknessOverride
                 Kirigami.FormData.label: i18n("Override size:")
                 text: i18n("Remove theme minimum thickness (panel size is set in panel settings)")
+            }
+
+            CheckBox {
+                id: fadeInBox
+                Kirigami.FormData.label: i18n("Fade in on load:")
+                text: i18n("Show the panel only after the tray has loaded and corrected the applets")
+            }
+
+            RowLayout {
+                enabled: fadeInBox.checked
+                Kirigami.FormData.label: i18n("Fade duration:")
+                SpinBox {
+                    id: fadeInDurationSpin
+                    from: 0
+                    to: 5000
+                    stepSize: 50
+                }
+                Label {
+                    text: i18n("ms")
+                }
             }
 
             RowLayout {

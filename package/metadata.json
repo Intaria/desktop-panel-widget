@@ -15,7 +15,7 @@
         "License": "GPL-3.0",
         "Name": "Panel Widget",
         "Name[ru]": "Виджет панели",
-        "Version": "1.1.4",
+        "Version": "1.2.0",
         "Website": "https://github.com/Intaria/desktop-panel-widget"
     },
     "X-Plasma-API-Minimum-Version": "6.0"

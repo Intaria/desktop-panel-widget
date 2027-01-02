@@ -16,6 +16,18 @@
         <default>false</default>
     </entry>
     <entry
+        name="fadeIn"
+        type="Bool">
+        <label>Panel content stays transparent until the tray has corrected the applets, then fades in</label>
+        <default>false</default>
+    </entry>
+    <entry
+        name="fadeInDuration"
+        type="Int">
+        <label>Fade-in duration in ms</label>
+        <default>300</default>
+    </entry>
+    <entry
         name="settings"
         type="String">
         <default>{}</default>

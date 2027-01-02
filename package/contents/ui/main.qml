@@ -6,6 +6,7 @@ import QtQml
 import org.kde.plasma.core as PlasmaCore
 import org.kde.plasma.plasma5support as Plasma5Support
 import org.kde.plasma.plasmoid
+import Intaria.Design
 
 import "code/globals.js" as Globals
 import "code/utils.js" as Utils
@@ -215,7 +216,81 @@ PlasmoidItem {
         Utils.panelOpacity(panelElement, isEnabled, nativePanelBackgroundOpacity);
     }
 
-    onContainmentItemChanged: Utils.toggleTransparency(containmentItem, nativePanelBackgroundEnabled)
+
+    // Плавное появление при загрузке: содержимое панели прозрачно, пока лоток не
+    // сообщит о готовности коррекции апплетов (Design.panelContentReady), затем
+    // проявляется за fadeInDuration. Только рантайм — в конфиг ничего не пишется,
+    // при удалении виджета прозрачность снимается; предохранитель — таймер
+    readonly property bool fadeInEnabled: Plasmoid.configuration.fadeIn && isEnabled && !editMode
+    property bool fadeInDone: false
+    property Item fadedItem: null
+
+    function revealPanel() {
+        if (fadeInDone) {
+            return;
+        }
+        fadeInDone = true;
+        readyTimer.stop();
+        if (!fadedItem) {
+            return;
+        }
+        if (fadeInEnabled) {
+            fadeInAnimation.target = fadedItem;
+            fadeInAnimation.restart();
+        } else {
+            fadedItem.opacity = 1;
+        }
+        fadedItem = null;
+    }
+    function hidePanelForFade() {
+        if (!fadeInEnabled || fadeInDone || !containmentItem) {
+            return;
+        }
+        fadedItem = containmentItem;
+        fadedItem.opacity = 0;
+        readyTimer.restart();
+        // включение на живой панели — содержимое уже готово: показать сразу, с проявлением
+        if (Design.panelContentReady) {
+            Qt.callLater(revealPanel);
+        }
+    }
+    onFadeInEnabledChanged: {
+        if (fadeInEnabled) {
+            hidePanelForFade();
+        } else {
+            revealPanel();
+        }
+    }
+    onContainmentItemChanged: {
+        Utils.toggleTransparency(containmentItem, nativePanelBackgroundEnabled);
+        if (fadedItem && fadedItem !== containmentItem) {
+            fadedItem.opacity = 1;
+            fadedItem = null;
+        }
+        hidePanelForFade();
+    }
+
+    Connections {
+        target: Design
+        function onPanelContentReadyChanged() {
+            if (Design.panelContentReady) {
+                Qt.callLater(revealPanel);
+            }
+        }
+    }
+    Timer {
+        id: readyTimer
+        interval: 3000
+        onTriggered: revealPanel()
+    }
+    NumberAnimation {
+        id: fadeInAnimation
+        property: "opacity"
+        from: 0
+        to: 1
+        duration: Plasmoid.configuration.fadeInDuration
+        easing.type: Easing.OutCubic
+    }
 
     // HACK: temporary re-enable the panel background to fix the broken
     // clickable area after the panel is resized
@@ -575,10 +650,19 @@ PlasmoidItem {
     fullRepresentation: Item {}
 
     Component.onCompleted: {
+        hidePanelForFade();
         updatePlasmoidStatus();
         injectContainmentActions();
         Qt.callLater(initAll);
     }
 
-    Component.onDestruction: removeContainmentActions()
+    Component.onDestruction: {
+        // панель без нашего виджета должна остаться видимой
+        readyTimer.stop();
+        fadeInAnimation.stop();
+        if (fadedItem) {
+            fadedItem.opacity = 1;
+        }
+        removeContainmentActions();
+    }
 }
